@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>WarFront</title>
+<link rel="icon" href="icon.png" />
+<style>
+body{font-family:Arial,sans-serif;background:#08121a;color:#e6eef6;margin:0;padding:12px;display:flex;justify-content:center}
+.wrap{width:100%;max-width:100%;}
+.card{background:rgba(255,255,255,0.03);padding:12px;border-radius:10px;margin-bottom:12px}
+.state-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.state-btn{
+  background:#0b1320;
+  padding:10px;
+  border-radius:8px;
+  cursor:pointer;
+  text-align:left;
+  color:#ffffff;
+  width:100%;
+  box-sizing:border-box;
+}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.stat{background:rgba(0,0,0,0.12);padding:8px;border-radius:8px;font-size:14px}
+button.action{width:100%;padding:12px;border-radius:8px;background:#19303f;border:none;color:#e6eef6;cursor:pointer;margin-top:6px}
+#log{background:#07121a;border-radius:8px;padding:8px;min-height:120px;max-height:260px;overflow:auto}
+#gameOver h2{color:red;font-size:28px;text-align:center;}
+#howTo{display:none; color:#e6eef6;}
+#howTo ul{padding-left:18px;}
+@media(max-width:520px){.state-list{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<audio id="backgroundMusic" src="https://docs.google.com/uc?export=download&id=1n8r-aqxa4E5xa9ZP03zKvADXw6AygjR2" loop></audio>
+<script>
+window.onload = function() {
+    var music = document.getElementById("backgroundMusic");
+    music.volume = 1.0; // volume from 0.0 to 1.0
+    music.play();
+};
+</script>
+  <div class="wrap">
+  <!-- Start Menu -->
+  <section id="menu" class="card">
+    <h1 style="text-align:center; margin-bottom:10px;">WarFront</h1>
+    <button class="action" onclick="startGame()">Start Game</button>
+    <button class="action" onclick="showHowToMenu()">How to Play</button>
+    <button class="action" onclick="loadGameFromMenu()">Load Game</button>
+  </section>
+
+  <section id="select" class="card" style="display:none">
+    <h3>Choose your state</h3>
+    <div id="stateList" class="state-list"></div>
+  </section>
+
+  <section id="game" class="card" style="display:none">
+    <h2 id="stateTitle" style="text-align:center; font-size:50px; margin-top:10px;"></h2>
+    <div class="stats">
+      <div class="stat">Industry: <span id="ui_ind">-</span></div>
+      <div class="stat">Army: <span id="ui_army">-</span></div>
+      <div class="stat">Farms: <span id="ui_farms">-</span></div>
+      <div class="stat">Food: <span id="ui_food">-</span></div>
+      <div class="stat">Politics: <span id="ui_pol">-</span></div>
+      <div class="stat">Population: <span id="ui_pop">-</span></div>
+      <div class="stat">Turn: <span id="ui_turn">-</span></div>
+      <div class="stat">IP: <span id="ui_ip">-</span></div>
+    </div>
+    <div>
+      <button class="action" onclick="upgrade('industry',5)">Upgrade Industry (5 IP)</button>
+      <button class="action" onclick="upgrade('army',4)">Recruit Army (4 IP)</button>
+      <button class="action" onclick="upgrade('farms',5)">Upgrade Farms (5 IP)</button>
+      <button class="action" onclick="upgrade('politics',3)">Politics (3 IP)</button>
+      <button class="action" onclick="makePeace()">Make Peace (2 Politics)</button>
+      <button class="action" onclick="nextTurn()">End Turn</button>
+    </div>
+    <h4>Log</h4><div id="log"></div>
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="action" onclick="saveGame()">Save Game</button>
+      <button class="action" onclick="showHowTo()">How to Play</button>
+    </div>
+  </section>
+
+  <section id="howTo" class="card">
+    <h2>How to Play</h2>
+    <ul>
+      <li>Upgrade Industry, Farms, Army, and Politics to grow stronger.</li>
+      <li>Each turn increases population and resources, but food shortage reduces population.</li>
+      <li>Use Politics to make peace with other states.</li>
+      <li>AI states may attack if they see you as weak.</li>
+      <li>Win battles to gain IP, but losing reduces population and army.</li>
+      <li>If your population reaches 0, you lose the game.</li>
+    </ul>
+    <button class="action" onclick="backToGame()">Back to Game</button>
+  </section>
+
+  <section id="gameOver" class="card" style="display:none">
+    <h2>YOU LOSE</h2><div id="gameOverMsg" style="text-align:center;"></div>
+    <button class="action" onclick="restart()">Back to select</button>
+  </section>
+</div>
+
+<script>
+const STATES = [
+  {id:'Prussia', ind:6, army:8, farms:3, pol:3, pop:600},
+  {id:'Bavaria', ind:4, army:5, farms:8, pol:4, pop:400},
+  {id:'Saxony', ind:7, army:5, farms:3, pol:4, pop:300},
+  {id:'Württemberg', ind:3, army:3, farms:5, pol:5, pop:200},
+  {id:'Baden', ind:3, army:2, farms:5, pol:4, pop:150},
+  {id:'Hesse', ind:3, army:3, farms:4, pol:3, pop:160},
+  {id:'Thuringia', ind:2, army:3, farms:4, pol:3, pop:140},
+  {id:'Mecklenburg', ind:1, army:2, farms:6, pol:2, pop:120},
+  {id:'Brandenburg', ind:2, army:4, farms:3, pol:3, pop:220},
+  {id:'Pomerania', ind:1, army:2, farms:6, pol:2, pop:130},
+  {id:'Silesia', ind:5, army:6, farms:2, pol:3, pop:280},
+  {id:'West Prussia', ind:2, army:3, farms:5, pol:2, pop:170},
+  {id:'East Prussia', ind:2, army:4, farms:5, pol:2, pop:190},
+  {id:'Schleswig-Holstein', ind:1, army:2, farms:6, pol:2, pop:120},
+  {id:'Hanover', ind:3, army:4, farms:5, pol:3, pop:200},
+  {id:'Westphalia', ind:5, army:5, farms:4, pol:3, pop:350},
+  {id:'Rhineland', ind:6, army:5, farms:3, pol:3, pop:320},
+  {id:'Saarland', ind:2, army:2, farms:2, pol:2, pop:80},
+  {id:'Bremen', ind:2, army:1, farms:1, pol:2, pop:60},
+  {id:'Hamburg', ind:3, army:1, farms:1, pol:2, pop:70}
+];
+
+let state=null, aiStates=[], turn=1;
+const stateListEl=document.getElementById('stateList'), logEl=document.getElementById('log');
+
+function stateListRebuild(){
+  document.getElementById('stateList').innerHTML='';
+  STATES.forEach(s=>{
+    const btn=document.createElement('button'); btn.className='state-btn';
+    btn.textContent = s.id + ' — pop ' + s.pop + ' • ind ' + s.ind + ' • army ' + s.army + ' • farms ' + s.farms;
+    btn.onclick = ()=> chooseState(s.id); document.getElementById('stateList').appendChild(btn);
+  });
+}
+stateListRebuild();
+
+function startGame(){
+  document.getElementById('menu').style.display='none';
+  document.getElementById('select').style.display='block';
+}
+
+function showHowToMenu(){
+  document.getElementById('menu').style.display='none';
+  document.getElementById('howTo').style.display='block';
+}
+
+function loadGameFromMenu(){
+  loadGame();
+  document.getElementById('menu').style.display='none';
+}
+
+function chooseState(id){
+  const base = STATES.find(s=>s.id===id);
+  state = {...base, ip:Math.max(5,Math.floor(base.ind*2)), food:Math.floor(base.farms*8)};
+  aiStates = STATES.filter(s=>s.id!==id).map(s=>({...s}));
+  document.getElementById('select').style.display='none';
+  document.getElementById('game').style.display='block';
+  log('You are now leading '+id);
+  document.getElementById('stateTitle').textContent = id;
+  renderStats();
+}
+
+function renderStats(){
+  document.getElementById('ui_ind').textContent=state.ind;
+  document.getElementById('ui_army').textContent=state.army;
+  document.getElementById('ui_farms').textContent=state.farms;
+  document.getElementById('ui_food').textContent=Math.max(0,state.food);
+  document.getElementById('ui_pol').textContent=state.pol;
+  document.getElementById('ui_pop').textContent=state.pop;
+  document.getElementById('ui_turn').textContent=turn;
+  document.getElementById('ui_ip').textContent=state.ip;
+}
+
+function log(msg, type="default"){
+  const p=document.createElement('p'); p.textContent=msg;
+  if(type === "battle") p.style.color = "red";
+  else if(type === "warning") p.style.color = "yellow";
+  else if(type === "peace") p.style.color = "lightgreen";
+  else p.style.color = "skyblue";
+  logEl.prepend(p);
+}
+
+function upgrade(type,cost){
+  if(!state){ alert('Choose a state'); return; }
+  if(state.ip < cost){ log('Not enough IP','warning'); return; }
+  state.ip -= cost;
+  if(type==='industry'){ state.ind +=1; log('Industry +1'); }
+  if(type==='army'){ state.army +=2; log('Army +2'); }
+  if(type==='farms'){ state.farms +=1; state.food +=8; log('Farms +1'); }
+  if(type==='politics'){ state.pol +=1; log('Politics +1'); }
+  renderStats();
+}
+
+function makePeace(){
+  if(!state) return;
+  if(state.pol < 2){ log('Not enough Politics','warning'); return; }
+  if(aiStates.length===0){ log('No AI states'); return; }
+  const idx=Math.floor(Math.random()*aiStates.length);
+  const target=aiStates.splice(idx,1)[0]; state.pol -=2; log('Peace with '+target.id,'peace'); renderStats();
+}
+
+function nextTurn(){
+  if(!state) return;
+  turn += 1; 
+  state.ip += 1; 
+  state.pop += Math.floor(state.farms / 2); 
+  state.food += state.farms * 8 - Math.floor(state.pop / 15);
+
+  if(state.food < 0){ 
+    state.pop = Math.max(0, state.pop - 10); 
+    state.food = 0; 
+    log('Food shortage!','warning'); 
+  }
+
+  if(state.pop <= 0){
+    gameOver("Your population has starved.");
+    return;
+  }
+
+  if(aiStates.length){
+    const attacker = aiStates[Math.floor(Math.random() * aiStates.length)];
+    const aiStrength = attacker.army + attacker.pop;
+    const playerStrength = state.army + state.pop;
+
+    if(aiStrength > playerStrength){
+      if(Math.random() < 0.75){
+        log(attacker.id + ' attacks!','battle');
+      } else {
+        log(attacker.id + ' holds back this turn.');
+      }
+    } else {
+      if(Math.random() < 0.25){
+        log(attacker.id + ' makes a risky attack!','battle');
+      } else {
+        log(attacker.id + ' holds back this turn.');
+      }
+    }
+  } else { 
+    log('No AI states left.'); 
+  }
+
+  renderStats();
+}
+
+function gameOver(msg){
+  document.getElementById('game').style.display='none';
+  document.getElementById('gameOver').style.display='block';
+  document.getElementById('gameOverMsg').textContent = msg || 'You lost.';
+}
+
+function restart(){
+  document.getElementById('gameOver').style.display='none';
+  document.getElementById('select').style.display='block';
+  state=null; aiStates=[]; turn=1; logEl.innerHTML=''; stateListRebuild();
+  document.getElementById('game').style.display='none';
+}
+
+function saveGame(){
+  if(!state){ alert('No game in progress'); return; }
+  const saveData = { state, aiStates, turn };
+  localStorage.setItem('warfrontSave', JSON.stringify(saveData));
+  log('Game saved!');
+}
+
+function loadGame(){
+  const data = localStorage.getItem('warfrontSave');
+  if(!data){ alert('No save found'); return; }
+  const saveData = JSON.parse(data);
+  state = saveData.state;
+  aiStates = saveData.aiStates;
+  turn = saveData.turn;
+  document.getElementById('select').style.display='none';
+  document.getElementById('game').style.display='block';
+  log('Game loaded!');
+  renderStats();
+}
+
+function resetSave(){
+  localStorage.removeItem('warfrontSave');
+  log('Save data reset!','warning');
+}
+
+function showHowTo(){
+  document.getElementById('game').style.display='none';
+  document.getElementById('howTo').style.display='block';
+}
+
+function backToGame(){
+  document.getElementById('howTo').style.display='none';
+  if(state){
+    document.getElementById('game').style.display='block';
+  } else {
+    document.getElementById('menu').style.display='block';
+  }
+}
+</script>
+</body>
+</html>
